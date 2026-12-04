@@ -1,50 +1,104 @@
-name: Extract S.M.V-12 ZIP
+
+name: S.M.V-12 - Build All
 
 on:
   workflow_dispatch:
   push:
-    paths:
-      - "SMV-12-source.zip"
+    tags:
+      - "v*"
 
 permissions:
   contents: write
 
 jobs:
-  extract:
+  build:
+    name: Build S.M.V-12
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Check ZIP exists
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Backend
         run: |
-          if [ ! -f "SMV-12-source.zip" ]; then
-            echo "::error::SMV-12-source.zip was not found in the repository root."
-            exit 1
-          fi
+          cd backend
+          pip install -r requirements.txt
 
-      - name: Extract project files
+      - name: Package Backend
         run: |
-          mkdir -p .extract_tmp
-          unzip -q "SMV-12-source.zip" -d .extract_tmp
+          mkdir -p dist
+          zip -r dist/SMV12-Backend.zip backend
 
-          # The archive contains a top-level SMV-12/ directory.
-          if [ -d ".extract_tmp/SMV-12" ]; then
-            cp -a .extract_tmp/SMV-12/. .
-          else
-            cp -a .extract_tmp/. .
-          fi
-
-          rm -rf .extract_tmp
-
-      - name: Commit extracted files
+      - name: Install Desktop Agent
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "No extracted changes to commit."
-          else
-            git commit -m "Extract S.M.V-12 source ZIP"
-            git push
-          fi
+          cd desktop-agent
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build Linux Agent
+        run: |
+          cd desktop-agent
+          pyinstaller --onefile --name SMV12-Agent-Linux agent.py
+          mkdir -p ../dist
+          cp dist/SMV12-Agent-Linux ../dist/
+
+      - name: Upload Backend and Linux Agent
+        uses: actions/upload-artifact@v4
+        with:
+          name: SMV12-Backend-Linux
+          path: dist/*
+
+  build-windows:
+    name: Build Windows Agent
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          cd desktop-agent
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build EXE
+        run: |
+          cd desktop-agent
+          pyinstaller --onefile --windowed --name SMV12-Agent-Windows agent.py
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: SMV12-Windows-Agent
+          path: desktop-agent/dist/SMV12-Agent-Windows.exe
+
+  release:
+    name: Publish Release
+    needs: [build, build-windows]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-files
+
+      - name: Create ZIP
+        run: |
+          cd release-files
+          zip -r ../SMV12-Complete-Release.zip .
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: SMV12-Complete-Release.zip
+          generate_release_notes: true
