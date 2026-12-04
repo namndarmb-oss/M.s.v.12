@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>S.M.V-12 Control</title>
+<style>
+:root{color-scheme:dark;--bg:#090e19;--panel:#111c2d;--line:#243650;--blue:#3988ed;--muted:#9aabc2}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0,#152a49 0,transparent 35%),var(--bg);color:#eef4ff;font:15px system-ui}
+main{max-width:1050px;margin:auto;padding:24px}.head{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+.logo{width:54px;height:54px;border-radius:16px;background:#17345a;display:grid;place-items:center;font-weight:900;color:#7db8ff}
+h1{font-size:23px;margin:0}small,.muted{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.card{background:linear-gradient(145deg,#142238,#0f1929);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px}
+h2{font-size:17px;margin:0 0 14px}label{display:block;color:var(--muted);font-size:13px;margin:10px 0 6px}
+input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:#091321;color:white}
+button{background:var(--blue);color:white;border:0;border-radius:10px;padding:11px 15px;font-weight:700;cursor:pointer;margin-top:12px}
+button.secondary{background:#26364e}button.danger{background:#8e3544}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.device{border:1px solid var(--line);padding:12px;border-radius:12px;margin:8px 0}.pill{font-size:12px;background:#173c35;color:#8ce0bd;padding:4px 9px;border-radius:20px}
+pre{white-space:pre-wrap;word-break:break-word;color:#b9d4f5;font-size:12px}
+#msg{margin:12px 0;color:#9ed1ff;white-space:pre-wrap}
+</style></head>
+<body><main>
+<div class="head"><div class="logo">12</div><div><h1>S.M.V-12 CONTROL</h1><small>داشبورد پشتیبان‌گیری مجاز دستگاه‌ها</small></div></div>
+<div class="card">
+<h2>اتصال به سرور</h2>
+<div class="grid">
+<div><label>Backend URL</label><input id="base" value="http://127.0.0.1:8000"></div>
+<div><label>Admin API Key</label><input id="key" type="password" placeholder="کلید مدیر از فایل .env"></div>
+</div><div class="row"><button onclick="refresh()">اتصال و بارگذاری دستگاه‌ها</button><button class="secondary" onclick="pairCode()">ساخت کد جفت‌سازی</button></div>
+<div id="pair"></div><div id="msg"></div>
+</div>
+<div class="grid">
+<section class="card"><h2>دستگاه‌های ثبت‌شده</h2><div id="devices" class="muted">برای بارگذاری، اتصال را بزنید.</div></section>
+<section class="card"><h2>آخرین عملیات</h2><div id="jobs" class="muted">هنوز بارگذاری نشده است.</div></section>
+</div>
+<p class="muted">این داشبورد فقط درخواست پشتیبان‌گیری ایجاد می‌کند. انتخاب فایل و تأیید نهایی روی خود دستگاه انجام می‌شود.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function base(){return $('base').value.replace(/\/+$/,'')}
+function headers(){return {'X-Admin-Key':$('key').value,'Content-Type':'application/json'}}
+async function api(path,opts={}){let r=await fetch(base()+path,{...opts,headers:{...headers(),...(opts.headers||{})}});let d=await r.json().catch(()=>({detail:r.statusText}));if(!r.ok)throw Error(d.detail||r.statusText);return d}
+function message(s){$('msg').textContent=s}
+async function pairCode(){try{let d=await api('/api/pairing-codes',{method:'POST'});$('pair').innerHTML='<p>کد یک‌بارمصرف را به صاحب دستگاه بدهید:</p><h2 dir="ltr">'+d.code+'</h2><small>اعتبار تا ۱۰ دقیقه — فقط یک‌بار قابل استفاده</small>';message('کد جفت‌سازی ساخته شد.')}catch(e){message(e.message)}}
+async function refresh(){try{let ds=await api('/api/devices');$('devices').innerHTML=ds.length?ds.map(d=>`<div class="device"><b>${esc(d.name)}</b> <span class="pill">${d.revoked?'لغوشده':'ثبت‌شده'}</span><p class="muted" dir="ltr">${esc(d.id)} · ${esc(d.os)} · آخرین اتصال: ${esc(d.last_seen||'—')}</p><div class="row"><button onclick="backup('${d.id}')" ${d.revoked?'disabled':''}>درخواست پشتیبان</button><button class="danger" onclick="revoke('${d.id}')">لغو دستگاه</button></div></div>`).join(''):'دستگاهی ثبت نشده است.';
+let js=await api('/api/jobs');$('jobs').innerHTML=js.length?js.map(j=>`<div class="device"><b dir="ltr">${esc(j.id)}</b><p>${esc(j.status)} · فایل‌ها: ${j.uploaded_count}</p></div>`).join(''):'عملیاتی وجود ندارد.';message('اطلاعات به‌روز شد.')}catch(e){message(e.message)}}
+async function backup(id){try{let d=await api('/api/devices/'+id+'/backup-jobs',{method:'POST',body:JSON.stringify({note:'Owner-approved selected-file backup'})});message('درخواست ساخته شد: '+d.job_id+'. صاحب دستگاه باید روی Agent تأیید کند.');refresh()}catch(e){message(e.message)}}
+async function revoke(id){if(!confirm('دسترسی این دستگاه لغو شود؟'))return;try{await api('/api/devices/'+id+'/revoke',{method:'POST'});refresh()}catch(e){message(e.message)}}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+</script></body></html>
