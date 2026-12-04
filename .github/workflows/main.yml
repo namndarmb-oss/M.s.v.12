@@ -1,43 +1,36 @@
-name: Extract ZIP into Repository
+
+name: S.M.V-12 Control Android
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'control/**'
 
 permissions:
-  contents: write
-
-env:
-  ZIP_FILE: "SMV-12-source.zip"
+  contents: read
 
 jobs:
-  extract:
+  android:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Extract and cleanup ZIP
-        run: |
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "Error: ZIP file not found: $ZIP_FILE"
-            exit 1
-          fi
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
 
-          unzip -o "$ZIP_FILE" -d .
-          rm -f "$ZIP_FILE"
+      - name: Get Dependencies
+        working-directory: control
+        run: flutter pub get
 
-      - name: Commit and push changes
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Build APK
+        working-directory: control
+        run: flutter build apk --release
 
-          git add -A
-
-          if git diff --cached --quiet; then
-            echo "No changes to commit."
-            exit 0
-          fi
-
-          git commit -m "Extract ZIP contents into repository"
-          git push
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SMV12-Control-Android
+          path: control/build/app/outputs/flutter-apk/app-release.apk
