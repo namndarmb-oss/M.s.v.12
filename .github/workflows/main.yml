@@ -1,4 +1,4 @@
-name: Extract ZIP into Repository
+name: Auto Extract ZIP into Repository
 
 on:
   workflow_dispatch:
